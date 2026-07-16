@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RBXFlow</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0e0e0e; color: white; margin: 0; padding: 15px; }
+        .app-container { max-width: 450px; margin: 0 auto; }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .avatar { width: 40px; height: 40px; border-radius: 50%; background: #00b894; display: flex; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; }
+        .profile-box { position: absolute; top: 60px; right: 20px; background: #1c1c1c; padding: 15px; border-radius: 12px; display: none; border: 1px solid #333; z-index: 100; }
+        
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .card { background: #1c1c1c; padding: 15px; border-radius: 12px; border: 1px solid #333; transition: 0.3s; }
+        
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; z-index: 999; opacity: 0; transition: 0.3s; }
+        .modal { background: #1c1c1c; padding: 25px; border-radius: 20px; width: 85%; transform: translateY(20px); transition: 0.3s; }
+        
+        button { background: #00b894; color: white; border: none; padding: 12px; width: 100%; border-radius: 10px; font-weight: bold; margin-top: 10px; cursor: pointer; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border-radius: 10px; border: 1px solid #444; background: #252525; color: white; box-sizing: border-box; }
+        .error { color: #ff4757; font-size: 12px; display: none; margin-top: -5px; margin-bottom: 10px; }
+        
+        #toast { position: fixed; bottom: 20px; right: -100%; background: #00b894; padding: 15px 25px; border-radius: 30px; transition: 0.5s; z-index: 1000; }
+        
+        #adminPanel { display: none; background: #222; padding: 15px; border-radius: 12px; margin-top: 20px; border: 1px solid #00b894; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="header">
+        <h1>RBXFlow</h1>
+        <div class="avatar" id="avatar" onclick="handleAvatarClick()">Г</div>
+    </div>
+    <div class="profile-box" id="prof"><b>Гость</b><br>Заказов: 0</div>
+    
+    <div id="adminPanel">
+        <h3>Монитор заказов (Live)</h3>
+        <div id="adminOrders"></div>
+        <button onclick="localStorage.removeItem('orders'); location.reload()">Очистить список</button>
+    </div>
+
+    <div class="grid" id="grid"></div>
+</div>
+
+<div id="rulesModal" class="overlay" style="display:flex; opacity:1;"><div class="modal"><h3>Правила</h3><p>1. Не спамить.<br>2. Ожидание до 30 мин.</p><button onclick="closeRules()">Принять</button></div></div>
+<div id="emailModal" class="overlay"><div class="modal"><h3>Почта</h3><input type="email" id="email" placeholder="example@mail.ru"><div id="err" class="error">Введите почту с начала!!!</div><button onclick="showPay()">Далее</button></div></div>
+<div id="payModal" class="overlay"><div class="modal" id="payBox"><h3>Оплата</h3><p>Переведите <span id="prc"></span> ₽ на Сбербанк:</p><div onclick="copy()" style="background:#333; padding:15px; border-radius:10px; text-align:center; cursor:pointer;">0000 0000 0000 0000</div><p style="font-size:12px; color:#aaa; margin-top:10px;"><b>ВАЖНО:</b> Укажите код в комментарии к переводу в Сбербанке!</p><button onclick="generateCode()">Получить код</button></div></div>
+
+<div onclick="alert('Техподдержка: @support_rbx')" style="position:fixed; bottom:20px; left:20px; background:#333; padding:15px; border-radius:50%; cursor:pointer;">💬</div>
+<div id="toast">✅ Заказ принят!</div>
+
+<script>
+    const items = [100, 500, 800, 1000, 5000, 10000];
+    items.forEach(a => document.getElementById('grid').innerHTML += `<div class="card"><h3>${a} R$</h3><p>${a*1.2} ₽</p><button onclick="openM(${a*1.2})">Купить</button></div>`);
+
+    let clicks = 0;
+    function handleAvatarClick() {
+        clicks++;
+        if (clicks >= 5) {
+            let password = prompt("Введите пароль админа:");
+            if (password === "1234") {
+                document.getElementById('adminPanel').style.display = 'block';
+                setInterval(() => {
+                    let orders = JSON.parse(localStorage.getItem('orders') || '[]');
+                    document.getElementById('adminOrders').innerHTML = orders.map(o => 
+                        `<div style="border-bottom:1px solid #444; padding:8px; display:flex; justify-content:space-between; align-items:center;">
+                            <span>📧 ${o.email} — 💰 ${o.sum}₽ — 🔑 ${o.code}</span>
+                            <button onclick="copyEmail('${o.code}')" style="width:auto; padding:5px 10px; margin:0;">📋</button>
+                        </div>`
+                    ).join('');
+                }, 1000);
+            } else {
+                alert("Неверный пароль!");
+            }
+            clicks = 0;
+        } else { toggleProfile(); }
+    }
+
+    function copyEmail(code) {
+        navigator.clipboard.writeText(code);
+        alert("Код заказа скопирован: " + code);
+    }
+
+    function closeRules() { document.getElementById('rulesModal').style.opacity='0'; setTimeout(()=>document.getElementById('rulesModal').style.display='none', 300); }
+    function toggleProfile() { let p = document.getElementById('prof'); p.style.display = (p.style.display==='block'?'none':'block'); }
+    function openM(p) { document.getElementById('prc').innerText=p; document.getElementById('emailModal').style.display='flex'; setTimeout(()=>document.getElementById('emailModal').style.opacity='1', 10); }
+    
+    function showPay() { 
+        let email = document.getElementById('email').value;
+        if(email.length < 5) { document.getElementById('err').style.display='block'; return; }
+        document.getElementById('err').style.display='none';
+        document.getElementById('emailModal').style.display='none'; 
+        document.getElementById('payModal').style.display='flex'; 
+        setTimeout(()=>document.getElementById('payModal').style.opacity='1', 10); 
+    }
+    
+    function generateCode() {
+        let randomCode = Math.floor(10000 + Math.random() * 90000);
+        let orders = JSON.parse(localStorage.getItem('orders') || '[]');
+        orders.push({ email: document.getElementById('email').value, sum: document.getElementById('prc').innerText, code: randomCode });
+        localStorage.setItem('orders', JSON.stringify(orders));
+        
+        document.getElementById('payBox').innerHTML = `<h3>Ваш код: ${randomCode}</h3><p>Укажите этот код в комментарии к переводу в Сбербанке, чтобы я нашел ваш платеж!</p><button onclick="location.reload()">Закрыть</button>`;
+    }
+
+    function copy() { navigator.clipboard.writeText("0000 0000 0000 0000"); alert("Карта скопирована!"); }
+</script>
+</body>
+</html>
